@@ -33,7 +33,7 @@ export const site = {
 
   contact: {
     /** Public recruiting inbox, e.g. 'recruiting@yourdomain.com'. NOT CONFIRMED. */
-    email: null as string | null,
+    email: 'info@trident-payments.com' as string | null,
     /** Public phone number in E.164 format, e.g. '+14075550123'. NOT CONFIRMED. */
     phone: null as string | null,
     /** Business mailing address shown in the footer. NOT CONFIRMED. */
