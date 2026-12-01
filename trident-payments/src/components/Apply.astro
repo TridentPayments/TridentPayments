@@ -3,8 +3,8 @@ import { site } from '../config/site';
 import { COMMITMENT_OPTIONS, EXPERIENCE_OPTIONS, LIMITS } from '../lib/validation';
 
 const endpoint = (import.meta.env.PUBLIC_APPLICATION_ENDPOINT ?? '').trim();
-// https in production; plain http is accepted for localhost testing only.
-const configured = /^(https:\/\/|http:\/\/localhost[:/])/.test(endpoint);
+// Use the same-origin Vercel proxy; never send candidates' data directly to Google.
+const configured = endpoint === '/api/application';
 if (!configured) {
   console.warn('[trident] PUBLIC_APPLICATION_ENDPOINT is not set — the application form will show a "not connected" notice.');
 }
@@ -288,6 +288,8 @@ const text = [
     const why = form.elements.namedItem('whyTrident') as HTMLTextAreaElement;
     const touched = new Set<string>();
     let submitting = false;
+    // A retry uses the same ID so a timed-out response cannot create duplicate rows.
+    let requestId = '';
 
     const labels: Record<keyof ApplicationFields, string> = {
       fullName: 'Full name',
@@ -427,8 +429,9 @@ const text = [
       }
 
       const phoneDigits = normalizeUsPhone(fields.phone)!;
+      if (!requestId) requestId = crypto.randomUUID();
       const payload = {
-        _subject: `Founding rep application — ${fields.fullName.trim()} (${fields.location.trim()})`,
+        request_id: requestId,
         full_name: fields.fullName.trim(),
         email: fields.email.trim(),
         phone: formatUsPhone(phoneDigits),
@@ -462,6 +465,8 @@ const text = [
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const result = await res.json();
+        if (result.ok !== true || result.request_id !== requestId) throw new Error('Application not acknowledged');
         track('application_submitted', {
           commitment: payload.commitment,
           experience: payload.experience_level,
