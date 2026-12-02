@@ -1,7 +1,7 @@
 ---
 import { Picture } from 'astro:assets';
 import ApplyButton from './ApplyButton.astro';
-import heroImage from '../assets/hero-field-rep.jpg';
+import heroImage from '../assets/hero-field-rep-blank.jpg';
 import { site } from '../config/site';
 ---
 
@@ -28,7 +28,7 @@ import { site } from '../config/site';
         formats={['avif', 'webp']}
         widths={[480, 720, 960, 1280, 1600]}
         sizes="(min-width: 1200px) 620px, (min-width: 1024px) 52vw, calc(100vw - 32px)"
-        alt="A Trident Payments field rep in a black branded polo walking past storefronts and palm trees on a sunny Florida street"
+        alt="A Trident Payments field rep in a plain black polo walking past storefronts and palm trees on a sunny Florida street"
         loading="eager"
         fetchpriority="high"
         class="aspect-[3/2] h-auto w-full object-cover"

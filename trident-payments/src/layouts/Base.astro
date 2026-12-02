@@ -15,7 +15,7 @@ const { title = site.title, description = site.description, noindex = false, sch
 
 const siteUrl = Astro.site ?? new URL('https://trident-payments.example');
 const canonical = new URL(Astro.url.pathname, siteUrl).href;
-const ogImage = new URL('/og.jpg', siteUrl).href;
+const ogImage = new URL('/og-brand.jpg', siteUrl).href;
 const plausibleDomain = import.meta.env.PUBLIC_PLAUSIBLE_DOMAIN?.trim();
 
 const ogAlt = 'Trident Payments: Build a book. Build recurring income. Founding sales reps wanted across Florida, full launch January 2027.';

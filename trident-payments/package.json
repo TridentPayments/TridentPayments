@@ -5,10 +5,10 @@
   "private": true,
   "description": "Recruitment landing page for Trident Payments' founding Florida sales bench.",
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
+    "dev": "node scripts/prepare-branding.mjs && astro dev",
+    "build": "node scripts/prepare-branding.mjs && astro build",
     "preview": "astro preview",
-    "check": "astro check",
+    "check": "node scripts/prepare-branding.mjs && astro check",
     "test": "vitest run",
     "verify": "npm run check && npm run test && npm run build"
   },
