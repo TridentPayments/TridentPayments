@@ -4,44 +4,48 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 const file = p => fileURLToPath(new URL(p,root));
-// Remove the light ink from a tightly bounded shirt region, not the person or scene.
-// Interpolate each masked pixel from the nearest unprinted fabric in four directions.
+// Reconstruct the entire printed area as one continuous piece of fabric.
+// This avoids the individual letter-shaped patches left by the earlier algorithm.
 async function removePrint(input, bounds, output, overlays = []) {
   const {data,info} = await sharp(input).removeAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true});
   const {width:w,height:h,channels:c}=info;
-  const [x0,y0,x1,y1] = bounds.map((v,i)=>Math.round(v*(i%2?h:w)));
-  const rw=x1-x0,rh=y1-y0, n=rw*rh;
-  const seed=new Uint8Array(n), mask=new Uint8Array(n);
-  const at=(x,y)=>((y+y0)*w+x+x0)*c;
-  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++){
-    const k=at(x,y); const lo=Math.min(data[k],data[k+1],data[k+2]), hi=Math.max(data[k],data[k+1],data[k+2]);
-    if(lo>51 && hi-lo<55)seed[y*rw+x]=1;
-  }
-  const rad=Math.max(3,Math.round(w/380));
-  let ink=0;
-  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++)if(seed[y*rw+x]){
-    ink++;
-    for(let dy=-rad;dy<=rad;dy++)for(let dx=-rad;dx<=rad;dx++){
-      if(dx*dx+dy*dy>rad*rad)continue; const xx=x+dx,yy=y+dy;
-      if(xx>=0&&xx<rw&&yy>=0&&yy<rh)mask[yy*rw+xx]=1;
+  const [x0,y0,x1,y1]=bounds.map((v,i)=>Math.round(v*(i%2?h:w)));
+  const f=Math.max(8,Math.round(w*.012));
+  const l=x0-f,r=x1+f,t=y0-f,b=y1+f;
+  const at=(x,y)=> (y*w+x)*c;
+  const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);};
+  // Sample broad, clean fabric strips outside the entire graphic.
+  function sample(x,y,q) {
+    let n=0,sum=0;
+    const radius=Math.max(3,Math.round(w*.004));
+    for(let dy=-radius;dy<=radius;dy+=2)for(let dx=-radius;dx<=radius;dx+=2){
+      const xx=Math.max(0,Math.min(w-1,x+dx)),yy=Math.max(0,Math.min(h-1,y+dy));
+      const k=at(xx,yy);
+      if(Math.max(data[k],data[k+1],data[k+2])<75){sum+=data[k+q];n++;}
     }
+    return n?sum/n:18;
   }
-  if(!ink)throw Error('No shirt print identified in original image');
-  const copy=Buffer.from(data), dirs=[[-1,0],[1,0],[0,-1],[0,1]];
-  for(let y=0;y<rh;y++)for(let x=0;x<rw;x++)if(mask[y*rw+x]){
-    const sums=[0,0,0];let total=0;
-    for(const [dx,dy] of dirs){let xx=x,yy=y,dist=0;
-      do{xx+=dx;yy+=dy;dist++;}while(xx>=0&&xx<rw&&yy>=0&&yy<rh&&mask[yy*rw+xx]);
-      if(xx+x0<0||xx+x0>=w||yy+y0<0||yy+y0>=h)continue;
-      const k=at(xx,yy), weight=1/(dist*dist);
-      for(let q=0;q<3;q++)sums[q]+=data[k+q]*weight; total+=weight;
+  const top=[],bottom=[],left=[],right=[];
+  for(let x=l;x<r;x++){top.push([0,1,2].map(q=>sample(x,t-f,q)));bottom.push([0,1,2].map(q=>sample(x,b+f,q)));}
+  for(let y=t;y<b;y++){left.push([0,1,2].map(q=>sample(l-f,y,q)));right.push([0,1,2].map(q=>sample(r+f,y,q)));}
+  const copy=Buffer.from(data);
+  for(let y=t;y<b;y++)for(let x=l;x<r;x++){
+    const u=(x-l)/(r-l-1),v=(y-t)/(b-t-1),k=at(x,y);
+    const a=smooth(Math.min((x-l)/f,(r-1-x)/f,(y-t)/f,(b-1-y)/f));
+    // Continuous shading across the whole area; no hard or letter-shaped masks.
+    for(let q=0;q<3;q++){
+      const vertical=(1-v)*top[x-l][q]+v*bottom[x-l][q];
+      const horizontal=(1-u)*left[y-t][q]+u*right[y-t][q];
+      const cloth=.78*vertical+.22*horizontal;
+      // A tiny, deterministic fabric grain, not broad mottling.
+      const grain=(((x*37+y*71)%17)-8)*.095;
+      copy[k+q]=Math.max(0,Math.min(255,Math.round((1-a)*data[k+q]+a*(cloth+grain))));
     }
-    if(total)for(let q=0;q<3;q++)copy[at(x,y)+q]=Math.round(sums[q]/total);
   }
   let img=sharp(copy,{raw:{width:w,height:h,channels:c}});
   if(overlays.length)img=img.composite(overlays);
-  await img.jpeg({quality:92,mozjpeg:true}).toFile(output);
-  console.log('Blank-shirt image generated:',w,h,'print pixels removed:',ink);
+  await img.jpeg({quality:94,mozjpeg:true}).toFile(output);
+  console.log('Continuous black fabric retouch generated:',w,h);
 }
 await removePrint(file('src/assets/hero-field-rep.jpg'),[.373,.528,.553,.695],file('src/assets/hero-field-rep-blank.jpg'));
 const icon=await readFile(file('public/favicon.svg'));
